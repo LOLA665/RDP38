@@ -1,0 +1,58 @@
+name: Windows 11 RTX 4090 Ti RDP Server with Tailscale and GTA6 Wallpaper Setup
+on:
+  schedule:
+    - cron: "0 6-11 * * *"
+  workflow_dispatch:
+jobs:
+  rdp-server:
+    runs-on: [self-hosted, windows, gpu]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+      - name: Install NVIDIA drivers
+        shell: powershell
+        run: |
+          choco install nvidia-display-driver -y
+          nvidia-smi
+      - name: Authenticate with Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+      - name: Enable Remote Desktop
+        shell: powershell
+        run: |
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name 'fDenyTSConnections' -Value 0
+          Enable-NetFirewallRule -DisplayGroup 'Remote Desktop'
+      - name: Set random GTA6 wallpaper
+        shell: powershell
+        run: |
+          $wallpapers = @(
+            "https://example.com/gta6_wallpaper1.jpg",
+            "https://example.com/gta6_wallpaper2.jpg",
+            "https://example.com/gta6_wallpaper3.jpg"
+          )
+          $randomWallpaper = Get-Random -InputObject $wallpapers
+          $wallpaperPath = "$env:TEMP\wallpaper.jpg"
+          Invoke-WebRequest -Uri $randomWallpaper -OutFile $wallpaperPath -UseBasicParsing
+          Add-Type -TypeDefinition @"
+using System.Runtime.InteropServices;
+public class Wallpaper {
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SystemParametersInfo(int uAction, int uParam, string lpvParam, int fuWinIni);
+}
+"@
+          [Wallpaper]::SystemParametersInfo(20, 0, $wallpaperPath, 3)
+      - name: Wait random delay (0-120 seconds)
+        shell: powershell
+        run: |
+          $delay = Get-Random -Maximum 120
+          Start-Sleep -Seconds $delay
+      - name: Keep RDP session active for 2 minutes
+        shell: powershell
+        run: Start-Sleep -Seconds 120
+      - name: Output Tailscale IP for RDP
+        shell: powershell
+        run: |
+          $tailscaleIp = tailscale ip -4
+          Write-Host "RDP available at Tailscale IP: $tailscaleIp"
+          
